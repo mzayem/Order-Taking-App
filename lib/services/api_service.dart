@@ -293,7 +293,10 @@ class ApiService {
 
     return {
       'clientId': transactionId, // local ID, echoed back in the results
-      'date': taken.toUtc().toIso8601String(),
+      // Local wall-clock time, no "Z": the server stores the date exactly as
+      // received (and compares it with its own local "today"), so a UTC value
+      // would land hours earlier and could fall on the previous day.
+      'date': taken.toLocal().toIso8601String(),
       'customerId': header['CustomerID'] as int,
       'type': convertType(header['Type'] as String),
       'remarks': header['Remarks'] ?? '',

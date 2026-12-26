@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'login_screen.dart';
 
 import '../db/database.dart';
+import 'services/licence.dart';
 
 class UrlSetupScreen extends StatefulWidget {
   /// Shown on open, e.g. when the licence has expired.
@@ -104,8 +105,7 @@ class _UrlSetupScreenState extends State<UrlSetupScreen> {
             .timeout(const Duration(seconds: 10));
       }
 
-      print("TEST STATUS: ${settingRes.statusCode}");
-      print("TEST BODY: ${settingRes.body}");
+      // The body is not logged: the licence inside it holds the token.
       if (settingRes.statusCode != 200) {
         _showMessage("Invalid API URL");
         return;
@@ -117,40 +117,36 @@ class _UrlSetupScreenState extends State<UrlSetupScreen> {
       final companyName = settingBody['companyName'];
       final headerRef = settingBody['headerRef'];
 
-      if (settingsId == null || companyName == null || headerRef == null) {
+      if (settingsId == null || companyName == null) {
         _showMessage("Invalid settings response");
         return;
       }
 
-      await prefs.setString('headerRef', headerRef.toString());
-
-      /// 🔹 STEP 2: GET LICENSE
-      final licenseUrl = "https://softifex-admin.techstersol.com/api/license"
-          "?machineIP=$cleanUrl&id=$settingsId&name=$companyName";
-
-      final licenseRes = await http
-          .get(Uri.parse(licenseUrl))
-          .timeout(const Duration(seconds: 15));
-
-      if (licenseRes.statusCode != 200) {
-        _showMessage("License verification failed");
+      /// 🔹 STEP 2: LICENCE
+      // Copied from the main software; its API verifies and enforces it.
+      if (headerRef == null || headerRef.toString().isEmpty) {
+        _showMessage("The main software has no licence yet. Activate it there first.");
         return;
       }
 
-      final licenseBody = jsonDecode(licenseRes.body);
-
-      if (licenseBody['success'] != true) {
-        _showMessage("License not valid");
+      final payload = headerRef.toString();
+      int expDate;
+      try {
+        final payloadJson = jsonDecode(utf8.decode(base64Decode(payload)));
+        expDate = (payloadJson['exp'] as num).toInt();
+      } catch (_) {
+        _showMessage("The licence from the main software could not be read");
         return;
       }
 
-      final payload = licenseBody['license']['payload'];
-      final signature = licenseBody['license']['signature'];
+      if (Licence.isBlocked(payload) == true) {
+        _showMessage(
+            "The licence has expired. Renew it in the main software first.");
+        return;
+      }
 
-      /// 🔹 Decode payload to extract exp date
-      final decodedPayload = utf8.decode(base64Decode(payload));
-      final payloadJson = jsonDecode(decodedPayload);
-      final expDate = payloadJson['exp'];
+      await prefs.setString('headerRef', payload);
+      const signature = ''; // checked by the main software, not on the phone
 
       /// 🔹 SAVE TO SQLITE
       await AppDatabase.upsertSettings(

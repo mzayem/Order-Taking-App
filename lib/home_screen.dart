@@ -14,6 +14,7 @@ import 'widgets/floating_nav_bar.dart';
 import 'widgets/overview_hero.dart';
 import 'widgets/motion.dart';
 import 'services/transaction_export.dart';
+import 'services/licence.dart';
 import 'widgets/notification_dropdown.dart';
 import 'widgets/skeleton.dart';
 import 'services/local_notifier.dart';
@@ -22,8 +23,6 @@ import 'services/local_notifier.dart';
 import '../db/database.dart';
 import '../services/api_service.dart';
 import '../utils/ui_utils.dart';
-import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'dart:async';
 import 'dart:io';
 
@@ -644,31 +643,9 @@ class _OverviewScreenState extends State<OverviewScreen>
   Future<void> _uploadSelected() async {
     if (_selectedTxIds.isEmpty) return;
 
-    final prefs = await SharedPreferences.getInstance();
-    final baseUrl = prefs.getString('baseUrl') ?? '';
-    final savedHeaderRef = prefs.getString('headerRef');
-
-    if (baseUrl.isNotEmpty) {
-      try {
-        final settingRes = await http
-            .get(Uri.parse("$baseUrl/api/Setting"))
-            .timeout(const Duration(seconds: 10));
-        if (settingRes.statusCode == 200) {
-          final settingBody = jsonDecode(settingRes.body);
-          final currentHeaderRef = settingBody['headerRef']?.toString();
-
-          if (savedHeaderRef != null && currentHeaderRef != savedHeaderRef) {
-            if (mounted) {
-              _showInvalidAccessPopup();
-            }
-            return;
-          } else if (savedHeaderRef == null && currentHeaderRef != null) {
-            await prefs.setString('headerRef', currentHeaderRef);
-          }
-        }
-      } catch (e) {
-        debugPrint("HeaderRef sync error: $e");
-      }
+    if (!await Licence.sync()) {
+      if (mounted) _showInvalidAccessPopup();
+      return;
     }
 
     final ids = _selectedTxIds.toList();

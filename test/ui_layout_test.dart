@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dmc/about_screen.dart';
 import 'package:dmc/main.dart' show navigatorKey;

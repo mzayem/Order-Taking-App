@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../services/licence.dart';
 
 class AppDatabase {
   static Database? _db;
@@ -387,14 +391,44 @@ class AppDatabase {
     }
   }
 
+  /// SettingsId inside a licence payload (base64 JSON), or null if unreadable.
+  static String? licenceSettingsId(String? payload) {
+    if (payload == null || payload.isEmpty) return null;
+    try {
+      final json = jsonDecode(utf8.decode(base64Decode(payload)));
+      return json['SettingsId']?.toString().toLowerCase();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Stores a newer licence from the main software (same installation).
+  static Future<void> updateLicence(String payload) async {
+    int exp;
+    try {
+      final json = jsonDecode(utf8.decode(base64Decode(payload)));
+      exp = (json['exp'] as num).toInt();
+    } catch (_) {
+      return;
+    }
+    final db = await init();
+    await db.update('Settings', {
+      'Payload': payload,
+      'ExpDate': exp,
+      'UpdatedAt': DateTime.now().toString(),
+    });
+  }
+
   static Future<bool> isLicenseExpired() async {
     final db = await init();
     final rows = await db.query('Settings', limit: 1);
     if (rows.isEmpty) return true;
 
+    final blocked = Licence.isBlocked(rows.first['Payload'] as String?);
+    if (blocked != null) return blocked;
+
     final expDate = rows.first['ExpDate'] as int? ?? 0;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    return now > expDate;
+    return DateTime.now().millisecondsSinceEpoch > expDate;
   }
 
   static Future<void> clearSettings() async {
